@@ -12,7 +12,7 @@ const guestRepository = AppDataSource.getRepository(Guest);
 const hostRepository = AppDataSource.getRepository(Host);
 
 export const createEvent = async (req: Request, res: Response) => {
-    const { name, templateId, guestIds } = req.body;
+    const { name, templateId, guestIds} = req.body;
     const hostId = req.auth?.id;
 
     if (!name || !templateId || !guestIds) {
@@ -43,6 +43,7 @@ export const createEvent = async (req: Request, res: Response) => {
         event.name = name;
         event.templateId = templateId;
 
+
         const client = new SirenClient({
             apiToken: apiToken!,
             env: 'prod',
@@ -66,6 +67,48 @@ export const createEvent = async (req: Request, res: Response) => {
         await eventRepository.save(event);
 
         res.status(201).json(event);
+    } catch (error) {
+        res.status(500).json({ message: 'Internal server error', error });
+    }
+};
+
+export const getEventsByHost = async (req: Request, res: Response) => {
+    const hostId = req.auth?.id;
+
+    if (!hostId) {
+        return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    try {
+        const events = await eventRepository.find({
+            where: { host: { id: hostId } },
+            relations: ['guests']
+        });
+        res.status(200).json(events);
+    } catch (error) {
+        res.status(500).json({ message: 'Internal server error', error });
+    }
+};
+
+export const getEventById = async (req: Request, res: Response) => {
+    const { eventId } = req.params;
+    const hostId = req.auth?.id;
+
+    if (!hostId) {
+        return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    try {
+        const event = await eventRepository.findOne({
+            where: { id: Number(eventId), host: { id: hostId } },
+            relations: ['guests']
+        });
+
+        if (!event) {
+            return res.status(404).json({ message: 'Event not found' });
+        }
+
+        res.status(200).json(event);
     } catch (error) {
         res.status(500).json({ message: 'Internal server error', error });
     }

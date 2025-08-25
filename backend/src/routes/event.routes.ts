@@ -1,8 +1,14 @@
 import { Router } from 'express';
-import { createEvent, sendInvitations, getTemplateVariables, createTemplate, getHostTemplates } from '../controllers/event.controller';
+import { createEvent, sendInvitations, getTemplateVariables, createTemplate, getHostTemplates, getEventsByHost, getEventById } from '../controllers/event.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
 
 const router = Router();
+
+// Route to get all events by host
+router.get('/', authMiddleware, getEventsByHost);
+
+// Route to get an event by ID
+router.get('/:eventId', authMiddleware, getEventById);
 
 // Route to create a new event
 router.post('/', authMiddleware, createEvent);

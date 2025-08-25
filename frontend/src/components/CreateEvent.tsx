@@ -7,9 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
-import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useToast } from '@/hooks/use-toast';
-import { Guest, Event } from '@/types';
+import { Guest } from '@/types';
 import { 
   Calendar, 
   MapPin, 
@@ -22,13 +21,16 @@ import {
   PartyPopper
 } from 'lucide-react';
 
+const API_URL = import.meta.env.VITE_API_URL;
+
 interface CreateEventProps {
   setCurrentView: (view: string) => void;
+  guests: Guest[];
+  selectedGuests: string[];
+  setSelectedGuests: React.Dispatch<React.SetStateAction<string>>;
 }
 
-const CreateEvent: React.FC<CreateEventProps> = ({ setCurrentView }) => {
-  const [guests] = useLocalStorage<Guest[]>('eventura_guests', []);
-  const [events, setEvents] = useLocalStorage<Event[]>('eventura_events', []);
+const CreateEvent: React.FC<CreateEventProps> = ({ setCurrentView, guests, selectedGuests, setSelectedGuests }) => {
   const { toast } = useToast();
 
   const [eventData, setEventData] = useState({
@@ -41,7 +43,6 @@ const CreateEvent: React.FC<CreateEventProps> = ({ setCurrentView }) => {
     invitationType: 'email' as 'email' | 'whatsapp'
   });
 
-  const [selectedGuests, setSelectedGuests] = useState<string[]>([]);
   const [filterCategory, setFilterCategory] = useState<string>('all');
 
   const categories: Guest['category'][] = ['VIP', 'Family', 'Colleague', 'Friend', 'Manager', 'Client', 'Other'];
@@ -69,7 +70,7 @@ const CreateEvent: React.FC<CreateEventProps> = ({ setCurrentView }) => {
     }
   };
 
-  const handleCreateEvent = () => {
+  const handleCreateEvent = async () => {
     if (!eventData.name || !eventData.date || selectedGuests.length === 0) {
       toast({
         title: "Missing Information",
@@ -79,47 +80,132 @@ const CreateEvent: React.FC<CreateEventProps> = ({ setCurrentView }) => {
       return;
     }
 
-    const eventDateTime = new Date(`${eventData.date}T${eventData.time || '12:00'}`);
-    
-    const newEvent: Event = {
-      id: Math.random().toString(36).substr(2, 9),
-      name: eventData.name,
-      type: eventData.type,
-      invitationType: eventData.invitationType,
-      date: eventDateTime,
-      venue: eventData.venue || undefined,
-      description: eventData.description || undefined,
-      guestIds: selectedGuests,
-      responses: selectedGuests.map(guestId => ({
-        guestId,
-        response: 'no-response' as const
-      })),
-      status: 'planning',
-      createdAt: new Date(),
-      updatedAt: new Date()
+    const token = localStorage.getItem('eventura_token');
+    if (!token) {
+      toast({
+        title: "Authentication Error",
+        description: "You must be logged in to create an event.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    // 1. Create Template
+    const invitationPreview = getInvitationPreview();
+    if (!invitationPreview) {
+      toast({
+        title: "Template Error",
+        description: "Could not generate invitation preview.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    const templatePayload = {
+      name: `${eventData.name}`,
+      description: `Invitation template for ${eventData.name}`,
+      tagNames: [eventData.type, "eventura"],
+      variables: [
+        { name: "guest_name", defaultValue: "Guest" },
+        { name: "event_name", defaultValue: eventData.name },
+        { name: "event_date", defaultValue: eventData.date },
+        { name: "event_time", defaultValue: eventData.time },
+        { name: "event_venue", defaultValue: eventData.venue },
+        { name: "event_description", defaultValue: eventData.description },
+      ],
+      configurations: {
+        EMAIL: {
+          subject: invitationPreview.subject,
+          channel: "EMAIL",
+          body: invitationPreview.content,
+          isRawHTML: true,
+          isPlainText: false
+        }
+      }
     };
 
-    setEvents([...events, newEvent]);
-    
-    // Reset form
-    setEventData({
-      name: '',
-      date: '',
-      time: '',
-      venue: '',
-      description: '',
-      type: 'formal',
-      invitationType: 'email'
-    });
-    setSelectedGuests([]);
+    try {
+      const templateResponse = await fetch(`${API_URL}/events/templates`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(templatePayload)
+      });
 
-    toast({
-      title: "Event Created! 🎉",
-      description: `${newEvent.name} has been created with ${selectedGuests.length} guests invited.`,
-    });
+      if (!templateResponse.ok) {
+        throw new Error('Failed to create template');
+      }
 
-    // Navigate to events list
-    setCurrentView('events');
+      const template = await templateResponse.json();
+      const templateId = template.templateId;
+
+      // 2. Create Event
+      const eventDateTime = new Date(`${eventData.date}T${eventData.time || '12:00'}`);
+      const eventPayload = {
+        name: eventData.name,
+      
+        guestIds: selectedGuests,
+        templateId: templateId
+      };
+
+      const eventResponse = await fetch(`${API_URL}/events`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(eventPayload)
+      });
+
+      if (!eventResponse.ok) {
+        throw new Error('Failed to create event');
+      }
+
+      const event = await eventResponse.json();
+      const eventId = event.id;
+
+      // 3. Send Invitations
+      const sendInvitationsResponse = await fetch(`${API_URL}/events/${eventId}/send-invitations`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (!sendInvitationsResponse.ok) {
+        throw new Error('Failed to send invitations');
+      }
+
+      // Reset form
+      setEventData({
+        name: '',
+        date: '',
+        time: '',
+        venue: '',
+        description: '',
+        type: 'formal',
+        invitationType: 'email'
+      });
+      setSelectedGuests([]);
+
+      toast({
+        title: "Event Created & Invitations Sent! 🚀",
+        description: `${eventData.name} has been created and invitations have been sent to ${selectedGuests.length} guests.`,
+      });
+
+      // Navigate to events list
+      setCurrentView('events');
+
+    } catch (error) {
+      console.error('Failed to create event:', error);
+      toast({
+        title: "Event Creation Failed",
+        description: "Something went wrong. Please try again.",
+        variant: "destructive"
+      });
+    }
   };
 
   const getSelectedGuestsByCategory = () => {
@@ -137,79 +223,49 @@ const CreateEvent: React.FC<CreateEventProps> = ({ setCurrentView }) => {
       formal: {
         email: {
           subject: `Invitation to ${eventData.name}`,
-          content: `Dear [Guest Name],
-
-You are cordially invited to ${eventData.name}.
-
-Event Details:
-📅 Date: ${eventData.date ? new Date(eventData.date).toLocaleDateString() : '[Date]'}
-⏰ Time: ${eventData.time || '[Time]'}
-📍 Venue: ${eventData.venue || '[Venue]'}
-
-${eventData.description || '[Event Description]'}
-
-Please confirm your attendance by replying to this invitation.
-
-Best regards,
-[Your Name]`
+          content: `Dear {{guest_name}},\n\nYou are cordially invited to {{event_name}}.\n\nEvent Details:\n📅 Date: {{event_date}}\n⏰ Time: {{event_time}}\n📍 Venue: {{event_venue}}\n\n{{event_description}}\n\nPlease confirm your attendance by replying to this invitation.\n\nBest regards,\n[Your Name]`
         },
         whatsapp: {
-          content: `🎉 *${eventData.name}*
-
-Dear [Guest Name],
-
-You're invited to join us for a special event!
-
-📅 *Date:* ${eventData.date ? new Date(eventData.date).toLocaleDateString() : '[Date]'}
-⏰ *Time:* ${eventData.time || '[Time]'}
-📍 *Venue:* ${eventData.venue || '[Venue]'}
-
-${eventData.description || '[Event Description]'}
-
-Please reply with your attendance confirmation.
-
-Looking forward to seeing you! ✨`
+          content: `🎉 *{{event_name}}*\n\nDear {{guest_name}},\n\nYou're invited to join us for a special event!\n\n📅 *Date:* {{event_date}}\n⏰ *Time:* {{event_time}}\n📍 *Venue:* {{event_venue}}\n\n{{event_description}}\n\nPlease reply with your attendance confirmation.\n\nLooking forward to seeing you! ✨`
         }
       },
       informal: {
         email: {
           subject: `You're Invited: ${eventData.name}! 🎉`,
-          content: `Hey [Guest Name]!
-
-You're invited to ${eventData.name}! 
-
-Here are the deets:
-📅 ${eventData.date ? new Date(eventData.date).toLocaleDateString() : '[Date]'}
-⏰ ${eventData.time || '[Time]'}
-📍 ${eventData.venue || '[Venue]'}
-
-${eventData.description || 'More details coming soon!'}
-
-Let me know if you can make it!
-
-Cheers! 🥳`
+          content: `Hey {{guest_name}}!\n\nYou're invited to {{event_name}}! \n\nHere are the deets:\n📅 {{event_date}}\n⏰ {{event_time}}\n📍 {{event_venue}}\n\n{{event_description}}\n\nLet me know if you can make it!\n\nCheers! 🥳`
         },
         whatsapp: {
-          content: `🎉 *${eventData.name}*
-
-Hey [Guest Name]! 
-
-You're invited to my event! 🥳
-
-📅 *When:* ${eventData.date ? new Date(eventData.date).toLocaleDateString() : '[Date]'} at ${eventData.time || '[Time]'}
-📍 *Where:* ${eventData.venue || '[Venue]'}
-
-${eventData.description || 'Going to be awesome! 🎊'}
-
-Can you make it? Just reply here! 
-
-Can't wait to celebrate with you! ✨`
+          content: `🎉 *{{event_name}}*\n\nHey {{guest_name}}! \n\nYou're invited to my event! 🥳\n\n📅 *When:* {{event_date}} at {{event_time}}\n📍 *Where:* {{event_venue}}\n\n{{event_description}}\n\nCan you make it? Just reply here! \n\nCan't wait to celebrate with you! ✨`
         }
       }
     };
 
-    return templates[eventData.type][eventData.invitationType];
+    const template = templates[eventData.type][eventData.invitationType];
+
+    if (!template) return undefined;
+
+    const replacePlaceholders = (text: string, data: Record<string, string>) => {
+      return text.replace(/\{\{(.*?)\}\}g/, (match, key) => {
+        return data[key.trim()] || match;
+      });
+    }
+
+    const populatedContent = replacePlaceholders(template.content, {
+      guest_name: "[Guest Name]", // This will be replaced with actual guest name when sending
+      event_name: eventData.name,
+      event_date: eventData.date ? new Date(eventData.date).toLocaleDateString() : '[Date]',
+      event_time: eventData.time || '[Time]',
+      event_venue: eventData.venue || '[Venue]',
+      event_description: eventData.description || '[Event Description]'
+    });
+
+    return {
+      ...template,
+      content: populatedContent
+    };
   };
+
+  const isButtonDisabled = !eventData.name || !eventData.date || selectedGuests.length === 0;
 
   return (
     <div className="p-6 space-y-6">
@@ -347,7 +403,7 @@ Can't wait to celebrate with you! ✨`
             <CardContent>
               <div className="bg-muted/50 p-4 rounded-lg">
                 <pre className="whitespace-pre-wrap text-sm font-mono">
-                  {getInvitationPreview().content}
+                  {getInvitationPreview()?.content}
                 </pre>
               </div>
             </CardContent>
@@ -420,7 +476,7 @@ Can't wait to celebrate with you! ✨`
                             </Badge>
                           </div>
                           <div className="text-sm text-muted-foreground">
-                            {guest.email || guest.phone}
+                            {guest.email || guest.phone_number}
                           </div>
                         </div>
                       </div>
@@ -460,7 +516,7 @@ Can't wait to celebrate with you! ✨`
             variant="celebration"
             size="lg"
             className="w-full"
-            disabled={!eventData.name || !eventData.date || selectedGuests.length === 0}
+            disabled={isButtonDisabled}
           >
             <Plus className="h-5 w-5 mr-2" />
             Create Event & Send Invitations

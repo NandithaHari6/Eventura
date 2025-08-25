@@ -6,7 +6,6 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useToast } from '@/hooks/use-toast';
 import { Guest } from '@/types';
 import { 
@@ -19,12 +18,21 @@ import {
   Trash2,
   Mail,
   Phone,
-  User
+  User,
+  Check
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 
-const GuestManagement: React.FC = () => {
-  const [guests, setGuests] = useLocalStorage<Guest[]>('eventura_guests', []);
+const API_URL = import.meta.env.VITE_API_URL;
+
+interface GuestManagementProps {
+  guests: Guest[];
+  fetchGuests: () => void;
+  selectedGuests: string[];
+  setSelectedGuests: React.Dispatch<React.SetStateAction<string[]>>;
+}
+
+const GuestManagement: React.FC<GuestManagementProps> = ({ guests, fetchGuests, selectedGuests, setSelectedGuests }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -34,15 +42,15 @@ const GuestManagement: React.FC = () => {
   const [newGuest, setNewGuest] = useState({
     name: '',
     email: '',
-    phone: '',
+    phone_number: '',
     category: 'Friend' as Guest['category'],
     notes: ''
   });
 
   const categories: Guest['category'][] = ['VIP', 'Family', 'Colleague', 'Friend', 'Manager', 'Client', 'Other'];
 
-  const handleAddGuest = () => {
-    if (!newGuest.name || (!newGuest.email && !newGuest.phone)) {
+  const handleAddGuest = async () => {
+    if (!newGuest.name || (!newGuest.email && !newGuest.phone_number)) {
       toast({
         title: "Missing Information",
         description: "Please provide name and either email or phone number.",
@@ -51,30 +59,44 @@ const GuestManagement: React.FC = () => {
       return;
     }
 
-    const guest: Guest = {
-      id: Math.random().toString(36).substr(2, 9),
-      name: newGuest.name,
-      email: newGuest.email || undefined,
-      phone: newGuest.phone || undefined,
-      category: newGuest.category,
-      notes: newGuest.notes || undefined,
-      createdAt: new Date()
-    };
+    const token = localStorage.getItem('eventura_token');
+    if (!token) return;
 
-    setGuests([...guests, guest]);
-    setNewGuest({ name: '', email: '', phone: '', category: 'Friend', notes: '' });
-    setIsAddModalOpen(false);
+    try {
+      const response = await fetch(`${API_URL}/guests`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(newGuest)
+      });
 
-    toast({
-      title: "Guest Added! 🎉",
-      description: `${guest.name} has been added to your guest list.`,
-    });
+      if (response.ok) {
+        fetchGuests();
+        setNewGuest({ name: '', email: '', phone_number: '', category: 'Friend', notes: '' });
+        setIsAddModalOpen(false);
+        toast({
+          title: "Guest Added! 🎉",
+          description: `${newGuest.name} has been added to your guest list.`,
+        });
+      } else {
+        throw new Error('Failed to add guest');
+      }
+    } catch (error) {
+      console.error('Failed to add guest:', error);
+      toast({
+        title: "Failed to Add Guest",
+        description: "Something went wrong. Please try again.",
+        variant: "destructive"
+      });
+    }
   };
 
-  const handleUpdateGuest = () => {
+  const handleUpdateGuest = async () => {
     if (!editingGuest) return;
 
-    if (!newGuest.name || (!newGuest.email && !newGuest.phone)) {
+    if (!newGuest.name || (!newGuest.email && !newGuest.phone_number)) {
       toast({
         title: "Missing Information",
         description: "Please provide name and either email or phone number.",
@@ -83,37 +105,70 @@ const GuestManagement: React.FC = () => {
       return;
     }
 
-    const updatedGuests = guests.map(guest => 
-      guest.id === editingGuest.id 
-        ? {
-            ...guest,
-            name: newGuest.name,
-            email: newGuest.email || undefined,
-            phone: newGuest.phone || undefined,
-            category: newGuest.category,
-            notes: newGuest.notes || undefined,
-          }
-        : guest
-    );
+    const token = localStorage.getItem('eventura_token');
+    if (!token) return;
 
-    setGuests(updatedGuests);
-    setEditingGuest(null);
-    setNewGuest({ name: '', email: '', phone: '', category: 'Friend', notes: '' });
+    try {
+      const response = await fetch(`${API_URL}/guests/${editingGuest.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(newGuest)
+      });
 
-    toast({
-      title: "Guest Updated! ✨",
-      description: "Guest information has been successfully updated.",
-    });
+      if (response.ok) {
+        fetchGuests();
+        setEditingGuest(null);
+        setNewGuest({ name: '', email: '', phone_number: '', category: 'Friend', notes: '' });
+        toast({
+          title: "Guest Updated! ✨",
+          description: "Guest information has been successfully updated.",
+        });
+      } else {
+        throw new Error('Failed to update guest');
+      }
+    }
+    catch (error) {
+      console.error('Failed to update guest:', error);
+      toast({
+        title: "Failed to Update Guest",
+        description: "Something went wrong. Please try again.",
+        variant: "destructive"
+      });
+    }
   };
 
-  const handleDeleteGuest = (guestId: string) => {
-    const updatedGuests = guests.filter(guest => guest.id !== guestId);
-    setGuests(updatedGuests);
-    
-    toast({
-      title: "Guest Removed",
-      description: "Guest has been removed from your list.",
-    });
+  const handleDeleteGuest = async (guestId: string) => {
+    const token = localStorage.getItem('eventura_token');
+    if (!token) return;
+
+    try {
+      const response = await fetch(`${API_URL}/guests/${guestId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (response.ok) {
+        fetchGuests();
+        toast({
+          title: "Guest Removed",
+          description: "Guest has been removed from your list.",
+        });
+      } else {
+        throw new Error('Failed to delete guest');
+      }
+    } catch (error) {
+      console.error('Failed to delete guest:', error);
+      toast({
+        title: "Failed to Delete Guest",
+        description: "Something went wrong. Please try again.",
+        variant: "destructive"
+      });
+    }
   };
 
   const handleEditGuest = (guest: Guest) => {
@@ -121,10 +176,18 @@ const GuestManagement: React.FC = () => {
     setNewGuest({
       name: guest.name,
       email: guest.email || '',
-      phone: guest.phone || '',
+      phone_number: guest.phone_number || '',
       category: guest.category,
       notes: guest.notes || ''
     });
+  };
+
+  const handleToggleGuestSelection = (guestId: string) => {
+    setSelectedGuests(prev => 
+      prev.includes(guestId) 
+        ? prev.filter(id => id !== guestId)
+        : [...prev, guestId]
+    );
   };
 
   const handleCSVUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -138,7 +201,7 @@ const GuestManagement: React.FC = () => {
         const lines = text.split('\n').filter(line => line.trim());
         const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
         
-        const newGuests: Guest[] = [];
+        const newGuests: Omit<Guest, 'id' | 'createdAt'>[] = [];
         
         for (let i = 1; i < lines.length; i++) {
           const values = lines[i].split(',').map(v => v.trim());
@@ -148,28 +211,47 @@ const GuestManagement: React.FC = () => {
           const categoryIndex = headers.findIndex(h => h.includes('category'));
           
           if (nameIndex !== -1 && values[nameIndex]) {
-            const guest: Guest = {
-              id: Math.random().toString(36).substr(2, 9),
+            const guest: Omit<Guest, 'id' | 'createdAt'> = {
               name: values[nameIndex],
               email: emailIndex !== -1 ? values[emailIndex] : undefined,
-              phone: phoneIndex !== -1 ? values[phoneIndex] : undefined,
+              phone_number: phoneIndex !== -1 ? values[phoneIndex] : undefined,
               category: (categoryIndex !== -1 && categories.includes(values[categoryIndex] as Guest['category'])) 
                 ? values[categoryIndex] as Guest['category'] 
                 : 'Other',
-              createdAt: new Date()
             };
             
-            if (guest.email || guest.phone) {
+            if (guest.email || guest.phone_number) {
               newGuests.push(guest);
             }
           }
         }
         
-        setGuests([...guests, ...newGuests]);
-        toast({
-          title: "CSV Imported! 📊",
-          description: `Successfully imported ${newGuests.length} guests.`,
+        // Add guests via API
+        const token = localStorage.getItem('eventura_token');
+        if (!token) return;
+
+        Promise.all(newGuests.map(guest => fetch(`${API_URL}/guests`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify(guest)
+        }))).then(() => {
+          fetchGuests();
+          toast({
+            title: "CSV Imported! 📊",
+            description: `Successfully imported ${newGuests.length} guests.`,
+          });
+        }).catch(err => {
+          console.error('CSV import error:', err);
+          toast({
+            title: "Import Failed",
+            description: "There was an error processing the CSV file.",
+            variant: "destructive"
+          });
         });
+
       } catch (error) {
         toast({
           title: "Import Failed",
@@ -185,7 +267,7 @@ const GuestManagement: React.FC = () => {
   const filteredGuests = guests.filter(guest => {
     const matchesSearch = guest.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          guest.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         guest.phone?.includes(searchTerm);
+                         guest.phone_number?.includes(searchTerm);
     const matchesCategory = filterCategory === 'all' || guest.category === filterCategory;
     return matchesSearch && matchesCategory;
   });
@@ -300,11 +382,11 @@ const GuestManagement: React.FC = () => {
                 </div>
 
                 <div>
-                  <Label htmlFor="phone">Phone</Label>
+                  <Label htmlFor="phone_number">Phone</Label>
                   <Input
-                    id="phone"
-                    value={newGuest.phone}
-                    onChange={(e) => setNewGuest({...newGuest, phone: e.target.value})}
+                    id="phone_number"
+                    value={newGuest.phone_number}
+                    onChange={(e) => setNewGuest({...newGuest, phone_number: e.target.value})}
                     placeholder="Enter phone number"
                   />
                 </div>
@@ -386,11 +468,11 @@ const GuestManagement: React.FC = () => {
             </div>
 
             <div>
-              <Label htmlFor="edit-phone">Phone</Label>
+              <Label htmlFor="edit-phone_number">Phone</Label>
               <Input
-                id="edit-phone"
-                value={newGuest.phone}
-                onChange={(e) => setNewGuest({...newGuest, phone: e.target.value})}
+                id="edit-phone_number"
+                value={newGuest.phone_number}
+                onChange={(e) => setNewGuest({...newGuest, phone_number: e.target.value})}
                 placeholder="Enter phone number"
               />
             </div>
@@ -478,10 +560,10 @@ const GuestManagement: React.FC = () => {
                             {guest.email}
                           </div>
                         )}
-                        {guest.phone && (
+                        {guest.phone_number && (
                           <div className="flex items-center gap-1">
                             <Phone className="h-3 w-3" />
-                            {guest.phone}
+                            {guest.phone_number}
                           </div>
                         )}
                       </div>
@@ -495,6 +577,14 @@ const GuestManagement: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-2">
+                    <Button
+                      variant={selectedGuests.includes(guest.id) ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => handleToggleGuestSelection(guest.id)}
+                    >
+                      <Check className="h-4 w-4 mr-2" />
+                      {selectedGuests.includes(guest.id) ? "Selected" : "Select"}
+                    </Button>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -534,7 +624,7 @@ const GuestManagement: React.FC = () => {
                 <p className="text-sm text-muted-foreground">Email Contacts</p>
               </div>
               <div>
-                <p className="text-2xl font-bold text-success">{guests.filter(g => g.phone).length}</p>
+                <p className="text-2xl font-bold text-success">{guests.filter(g => g.phone_number).length}</p>
                 <p className="text-sm text-muted-foreground">Phone Contacts</p>
               </div>
               <div>

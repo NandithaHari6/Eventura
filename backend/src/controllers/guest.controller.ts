@@ -4,6 +4,15 @@ import { Guest } from '../entity/Guest';
 
 const guestRepository = AppDataSource.getRepository(Guest);
 
+export const getGuests = async (req: Request, res: Response) => {
+    try {
+        const guests = await guestRepository.find();
+        res.status(200).json(guests);
+    } catch (error) {
+        res.status(500).json({ message: 'Internal server error', error });
+    }
+};
+
 export const addGuest = async (req: Request, res: Response) => {
     const { name, email, phone_number, templateData } = req.body;
 
@@ -45,6 +54,24 @@ export const updateGuest = async (req: Request, res: Response) => {
         await guestRepository.save(guest);
 
         res.status(200).json(guest);
+    } catch (error) {
+        res.status(500).json({ message: 'Internal server error', error });
+    }
+};
+
+export const deleteGuest = async (req: Request, res: Response) => {
+    const { guestId } = req.params;
+
+    try {
+        const guest = await guestRepository.findOneBy({ id: Number(guestId) });
+
+        if (!guest) {
+            return res.status(404).json({ message: 'Guest not found' });
+        }
+
+        await guestRepository.remove(guest);
+
+        res.status(204).send();
     } catch (error) {
         res.status(500).json({ message: 'Internal server error', error });
     }

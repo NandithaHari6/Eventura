@@ -4,6 +4,10 @@ const express_1 = require("express");
 const event_controller_1 = require("../controllers/event.controller");
 const auth_middleware_1 = require("../middleware/auth.middleware");
 const router = (0, express_1.Router)();
+// Route to get all events by host
+router.get('/', auth_middleware_1.authMiddleware, event_controller_1.getEventsByHost);
+// Route to get an event by ID
+router.get('/:eventId', auth_middleware_1.authMiddleware, event_controller_1.getEventById);
 // Route to create a new event
 router.post('/', auth_middleware_1.authMiddleware, event_controller_1.createEvent);
 // Route to send invitations for a specific event

@@ -9,7 +9,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getHostTemplates = exports.createTemplate = exports.getTemplateVariables = exports.sendInvitations = exports.createEvent = void 0;
+exports.getHostTemplates = exports.createTemplate = exports.getTemplateVariables = exports.sendInvitations = exports.getEventById = exports.getEventsByHost = exports.createEvent = void 0;
 const data_source_1 = require("../data-source");
 const Event_1 = require("../entity/Event");
 const Guest_1 = require("../entity/Guest");
@@ -69,10 +69,50 @@ const createEvent = (req, res) => __awaiter(void 0, void 0, void 0, function* ()
     }
 });
 exports.createEvent = createEvent;
-const sendInvitations = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+const getEventsByHost = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _b;
-    const { eventId } = req.params;
     const hostId = (_b = req.auth) === null || _b === void 0 ? void 0 : _b.id;
+    if (!hostId) {
+        return res.status(401).json({ message: 'Unauthorized' });
+    }
+    try {
+        const events = yield eventRepository.find({
+            where: { host: { id: hostId } },
+            relations: ['guests']
+        });
+        res.status(200).json(events);
+    }
+    catch (error) {
+        res.status(500).json({ message: 'Internal server error', error });
+    }
+});
+exports.getEventsByHost = getEventsByHost;
+const getEventById = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _c;
+    const { eventId } = req.params;
+    const hostId = (_c = req.auth) === null || _c === void 0 ? void 0 : _c.id;
+    if (!hostId) {
+        return res.status(401).json({ message: 'Unauthorized' });
+    }
+    try {
+        const event = yield eventRepository.findOne({
+            where: { id: Number(eventId), host: { id: hostId } },
+            relations: ['guests']
+        });
+        if (!event) {
+            return res.status(404).json({ message: 'Event not found' });
+        }
+        res.status(200).json(event);
+    }
+    catch (error) {
+        res.status(500).json({ message: 'Internal server error', error });
+    }
+});
+exports.getEventById = getEventById;
+const sendInvitations = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _d;
+    const { eventId } = req.params;
+    const hostId = (_d = req.auth) === null || _d === void 0 ? void 0 : _d.id;
     if (!hostId) {
         return res.status(401).json({ message: 'Unauthorized' });
     }
@@ -121,9 +161,9 @@ const sendInvitations = (req, res) => __awaiter(void 0, void 0, void 0, function
 });
 exports.sendInvitations = sendInvitations;
 const getTemplateVariables = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _c;
+    var _e;
     const { templateId } = req.params;
-    const hostId = (_c = req.auth) === null || _c === void 0 ? void 0 : _c.id;
+    const hostId = (_e = req.auth) === null || _e === void 0 ? void 0 : _e.id;
     if (!hostId) {
         return res.status(401).json({ message: 'Unauthorized' });
     }
@@ -153,8 +193,8 @@ const getTemplateVariables = (req, res) => __awaiter(void 0, void 0, void 0, fun
 });
 exports.getTemplateVariables = getTemplateVariables;
 const createTemplate = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _d;
-    const hostId = (_d = req.auth) === null || _d === void 0 ? void 0 : _d.id;
+    var _f;
+    const hostId = (_f = req.auth) === null || _f === void 0 ? void 0 : _f.id;
     const templateData = req.body; // Expect the entire template definition in the body
     if (!hostId) {
         return res.status(401).json({ message: 'Unauthorized' });
@@ -188,8 +228,8 @@ const createTemplate = (req, res) => __awaiter(void 0, void 0, void 0, function*
 });
 exports.createTemplate = createTemplate;
 const getHostTemplates = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _e;
-    const hostId = (_e = req.auth) === null || _e === void 0 ? void 0 : _e.id;
+    var _g;
+    const hostId = (_g = req.auth) === null || _g === void 0 ? void 0 : _g.id;
     if (!hostId) {
         return res.status(401).json({ message: 'Unauthorized' });
     }

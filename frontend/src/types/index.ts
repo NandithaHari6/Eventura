@@ -2,7 +2,7 @@ export interface Guest {
   id: string;
   name: string;
   email?: string;
-  phone?: string;
+  phone_number?: string;
   category: 'VIP' | 'Family' | 'Colleague' | 'Friend' | 'Manager' | 'Client' | 'Other';
   notes?: string;
   createdAt: Date;
@@ -11,16 +11,11 @@ export interface Guest {
 export interface Event {
   id: string;
   name: string;
-  type: 'formal' | 'informal';
-  invitationType: 'email' | 'whatsapp';
   date: Date;
   venue?: string;
   description?: string;
-  guestIds: string[];
-  responses: EventResponse[];
-  status: 'planning' | 'invitations-sent' | 'confirmed' | 'completed' | 'cancelled';
-  createdAt: Date;
-  updatedAt: Date;
+  templateId: string;
+  guests: Guest[];
 }
 
 export interface EventResponse {
