@@ -15,6 +15,9 @@ export class Guest {
     @Column({ nullable: true })
     phone_number?: string;
 
+    @Column('jsonb', { nullable: true })
+    templateData?: Record<string, any>;
+
     @ManyToMany(() => Event, event => event.guests)
     events!: Event[];
 }

@@ -13,6 +13,9 @@ export class Event {
     @Column()
     templateId!: string;
 
+    @Column('jsonb', { nullable: true })
+    templateVariables!: { name: string; defaultValue?: string; }[];
+
     @ManyToOne(() => Host, host => host.events)
     host!: Host;
 

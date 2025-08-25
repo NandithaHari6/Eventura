@@ -28,6 +28,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const dotenv = __importStar(require("dotenv"));
+const cors_1 = __importDefault(require("cors"));
 const data_source_1 = require("./data-source");
 const auth_routes_1 = __importDefault(require("./routes/auth.routes"));
 const profile_routes_1 = __importDefault(require("./routes/profile.routes"));
@@ -39,6 +40,7 @@ data_source_1.AppDataSource.initialize()
     console.log('Data Source has been initialized!');
     const app = (0, express_1.default)();
     const port = process.env.PORT || 3001;
+    app.use((0, cors_1.default)());
     app.use(express_1.default.json());
     app.use('/api/auth', auth_routes_1.default);
     app.use('/api/profile', profile_routes_1.default);

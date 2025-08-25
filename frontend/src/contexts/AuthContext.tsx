@@ -1,4 +1,7 @@
+
 import React, { createContext, useContext, useState, useEffect } from 'react';
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 interface User {
   id: string;
@@ -29,10 +32,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Check for existing session
-    const savedUser = localStorage.getItem('eventura_user');
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
+    const token = localStorage.getItem('eventura_token');
+    if (token) {
+      // fetch user profile
+      const fetchUser = async () => {
+        try {
+          const response = await fetch(`${API_URL}/profile`, {
+            headers: {
+              'Authorization': `Bearer ${token}`
+            }
+          });
+          if (response.ok) {
+            const userData = await response.json();
+            setUser(userData);
+          } else {
+            localStorage.removeItem('eventura_token');
+          }
+        } catch (error) {
+          console.error('Failed to fetch user profile', error);
+          localStorage.removeItem('eventura_token');
+        }
+      };
+      fetchUser();
     }
     setIsLoading(false);
   }, []);
@@ -40,18 +61,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (email: string, password: string): Promise<boolean> => {
     try {
       setIsLoading(true);
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      // Mock authentication - in real app, this would be an API call
-      if (email && password.length >= 6) {
-        const userData = {
-          id: '1',
-          email,
-          name: email.split('@')[0]
-        };
-        setUser(userData);
-        localStorage.setItem('eventura_user', JSON.stringify(userData));
+      const response = await fetch(`${API_URL}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ email, password })
+      });
+
+      if (response.ok) {
+        const { token, user } = await response.json();
+        setUser(user);
+        localStorage.setItem('eventura_token', token);
         return true;
       }
       return false;
@@ -66,18 +87,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signup = async (email: string, password: string, name: string): Promise<boolean> => {
     try {
       setIsLoading(true);
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      // Mock registration - in real app, this would be an API call
-      if (email && password.length >= 6 && name) {
-        const userData = {
-          id: Math.random().toString(36).substr(2, 9),
-          email,
-          name
-        };
-        setUser(userData);
-        localStorage.setItem('eventura_user', JSON.stringify(userData));
+      const response = await fetch(`${API_URL}/auth/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ email, password, name })
+      });
+
+      if (response.ok) {
+        const { token, user } = await response.json();
+        setUser(user);
+        localStorage.setItem('eventura_token', token);
         return true;
       }
       return false;
@@ -91,7 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = () => {
     setUser(null);
-    localStorage.removeItem('eventura_user');
+    localStorage.removeItem('eventura_token');
   };
 
   return (

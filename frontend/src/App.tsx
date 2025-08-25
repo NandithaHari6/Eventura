@@ -2,14 +2,14 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import Auth from "./pages/Auth";
 import MainApp from "./pages/MainApp";
 
 const queryClient = new QueryClient();
 
-const AppContent = () => {
+const AppRoutes = () => {
   const { user, isLoading } = useAuth();
 
   if (isLoading) {
@@ -23,7 +23,13 @@ const AppContent = () => {
     );
   }
 
-  return user ? <MainApp /> : <Auth />;
+  return (
+    <Routes>
+      <Route path="/auth" element={user ? <Navigate to="/app" /> : <Auth />} />
+      <Route path="/app" element={user ? <MainApp /> : <Navigate to="/auth" />} />
+      <Route path="*" element={<Navigate to="/app" />} />
+    </Routes>
+  );
 };
 
 const App = () => (
@@ -33,7 +39,7 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <AuthProvider>
-          <AppContent />
+          <AppRoutes />
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>

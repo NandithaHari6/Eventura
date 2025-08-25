@@ -9,12 +9,12 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.addGuest = void 0;
+exports.updateGuest = exports.addGuest = void 0;
 const data_source_1 = require("../data-source");
 const Guest_1 = require("../entity/Guest");
 const guestRepository = data_source_1.AppDataSource.getRepository(Guest_1.Guest);
 const addGuest = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { name, email, phone_number } = req.body;
+    const { name, email, phone_number, templateData } = req.body;
     if (!name) {
         return res.status(400).json({ message: 'Guest name is required' });
     }
@@ -23,6 +23,7 @@ const addGuest = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         guest.name = name;
         guest.email = email;
         guest.phone_number = phone_number;
+        guest.templateData = templateData;
         yield guestRepository.save(guest);
         res.status(201).json(guest);
     }
@@ -31,3 +32,27 @@ const addGuest = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     }
 });
 exports.addGuest = addGuest;
+const updateGuest = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const { guestId } = req.params;
+    const { name, email, phone_number, templateData } = req.body;
+    try {
+        const guest = yield guestRepository.findOneBy({ id: Number(guestId) });
+        if (!guest) {
+            return res.status(404).json({ message: 'Guest not found' });
+        }
+        if (name)
+            guest.name = name;
+        if (email)
+            guest.email = email;
+        if (phone_number)
+            guest.phone_number = phone_number;
+        if (templateData)
+            guest.templateData = templateData;
+        yield guestRepository.save(guest);
+        res.status(200).json(guest);
+    }
+    catch (error) {
+        res.status(500).json({ message: 'Internal server error', error });
+    }
+});
+exports.updateGuest = updateGuest;

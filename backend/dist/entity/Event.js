@@ -28,6 +28,10 @@ __decorate([
     __metadata("design:type", String)
 ], Event.prototype, "templateId", void 0);
 __decorate([
+    (0, typeorm_1.Column)('jsonb', { nullable: true }),
+    __metadata("design:type", Array)
+], Event.prototype, "templateVariables", void 0);
+__decorate([
     (0, typeorm_1.ManyToOne)(() => Host_1.Host, host => host.events),
     __metadata("design:type", Host_1.Host)
 ], Event.prototype, "host", void 0);

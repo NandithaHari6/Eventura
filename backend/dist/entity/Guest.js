@@ -31,6 +31,10 @@ __decorate([
     __metadata("design:type", String)
 ], Guest.prototype, "phone_number", void 0);
 __decorate([
+    (0, typeorm_1.Column)('jsonb', { nullable: true }),
+    __metadata("design:type", Object)
+], Guest.prototype, "templateData", void 0);
+__decorate([
     (0, typeorm_1.ManyToMany)(() => Event_1.Event, event => event.guests),
     __metadata("design:type", Array)
 ], Guest.prototype, "events", void 0);

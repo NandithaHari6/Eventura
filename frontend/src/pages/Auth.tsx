@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,6 +18,7 @@ const Auth = () => {
   });
   const { login, signup, isLoading } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({
@@ -40,6 +42,7 @@ const Auth = () => {
         title: `Welcome to EVENTURA! 🎉`,
         description: isLogin ? "You're successfully logged in!" : "Your account has been created!",
       });
+      navigate('/app');
     } else {
       toast({
         title: "Authentication Failed",
